@@ -1,0 +1,210 @@
+**Decision Compass**  
+**Hackathon Track:** DEC-03 — Economic and Financial Analysis for Policymakers
+
+Decision Compass is a proposed bilingual application that supports economic research and financial analysis within the Egyptian Ministry of Finance. It combines document retrieval, structured data analysis, scenario calculations, and language-model generation to produce reports supported by verifiable evidence.
+
+The proposed pilot focuses on **wheat-price developments and illustrative import-cost scenarios**. This provides a defined scope for demonstrating the complete workflow before extending the application to other commodities, interest rates, or debt indicators.
+
+1. **Project scope and expected product.** The application will allow analysts to ask questions in Arabic or English, compare historical and recent evidence, examine numerical trends, explore assumptions, and generate editable reports.
+
+   The final interface will include a question panel, interactive charts, scenario inputs, source documents, and a report editor. Analysts will be able to regenerate individual report sections while preserving other content and manual edits.
+
+   These functions align with the track’s requirements for bilingual reports, dashboards, historical comparisons, scenarios, and editable outputs. [Official DEC-03 brief](https://impacthackathon.itida.gov.eg/tracks/DEC-03)
+
+2. **Data sources and availability.** The application requires two complementary data collections: documents for retrieving evidence and structured numerical data for calculations.
+
+   | Source | Available material | Intended use |
+   |---|---|---|
+   | World Bank Pink Sheet | Historical commodity-price spreadsheets | Wheat-price trends and period comparisons |
+   | AMIS Market Monitor | Agricultural market reports | Evidence explaining market developments |
+   | USDA WASDE | Supply-and-use forecasts and historical releases | Production, consumption, trade, and stock context |
+   | Egyptian Ministry of Finance publications | Public fiscal reports and indicators | Egyptian fiscal context where relevant information is available |
+
+   The [World Bank](https://www.worldbank.org/en/research/commodity-markets), [AMIS](https://www.amis-outlook.org/market-monitor), and [USDA](https://esmis.nal.usda.gov/publication/world-agricultural-supply-and-demand-estimates) provide public material suitable for an initial data collection.
+
+   The project will collect and prepare these sources directly. The published challenge does not confirm provision of a ready-made dataset or access to internal ministry records. Data access conditions and reuse permissions will be checked before ingestion.
+
+   The initial collection will target approximately 10–20 relevant reports and one consistent historical wheat-price series. Benchmark prices will remain distinct from actual Egyptian procurement prices.
+
+3. **Data ingestion and preparation.** Documents and numerical datasets will follow separate preparation pipelines.
+
+   For documents, the pipeline will download and preserve the original file, extract text and tables, inspect extraction quality, and attach source metadata. Scanned pages will require optical character recognition, with particular attention to Arabic text and numerical tables.
+
+   **pdfplumber** will provide initial extraction support for text-based PDFs. [Documentation](https://github.com/jsvine/pdfplumber)
+
+   | Document metadata | Numerical-data fields |
+   |---|---|
+   | Document ID and title | Series ID and indicator definition |
+   | Publisher and source URL | Observation date |
+   | Publication and retrieval dates | Value, unit, and currency |
+   | Language and page reference | Commodity type or price benchmark |
+   | Document version | Release date and source ID |
+   | Content checksum | Actual, estimated, or forecast status |
+
+   Publication dates will be stored separately from observation dates. Historical releases will be retained so that revised forecasts can be distinguished from information available at an earlier date.
+
+   Numerical preparation will address missing values, duplicate records, date formats, currencies, units, and frequency differences. Different wheat varieties or price benchmarks will not be combined without an explicit justification.
+
+4. **Document indexing and embeddings.** Extracted text will be divided into meaningful passages, or chunks, while preserving headings, page references, and relevant context.
+
+   Initial experiments will use approximately 400–700 tokens per chunk with limited overlap. Tables will retain their headings, units, and explanatory notes. Chunk size will be adjusted according to retrieval performance.
+
+   **BGE-M3** is the proposed embedding model. It converts passages and questions into numerical vectors used for semantic search. Its multilingual design supports evaluation of Arabic and English retrieval, including Arabic questions against English documents. [BGE-M3 model card](https://huggingface.co/BAAI/bge-m3)
+
+   The storage design separates three functions:
+
+   | Storage component | Responsibility |
+   |---|---|
+   | Original-file storage | Preserve source documents and spreadsheets |
+   | SQLite | Store text, metadata, numerical observations, reports, and assumptions |
+   | FAISS | Search document embeddings by semantic similarity |
+
+   FAISS provides vector similarity search; source metadata and document content will remain in SQLite. [FAISS documentation](https://github.com/facebookresearch/faiss)
+
+   Indexing documents does not train or modify the language model.
+
+5. **Retrieval-Augmented Generation workflow.** RAG supplies relevant evidence to the language model before it generates an answer.
+
+   The request handler will identify the user’s topic, requested periods, output language, and required operations. Missing essential inputs will trigger a clarification request.
+
+   Retrieval will combine semantic search with keyword search:
+
+   - **Semantic search** retrieves passages related to the meaning of the question.
+   - **Keyword search** supports exact terms, names, identifiers, and numerical references.
+   - **Metadata filters** restrict results by publication date, topic, language, or source.
+
+   A proposed second stage uses **BGE reranker v2 M3** to rank candidate passages against the question. Initial experiments will retrieve approximately 20 candidates and select a smaller evidence set within the generation model’s context budget. These values will be tuned through testing. [Reranker model card](https://huggingface.co/BAAI/bge-reranker-v2-m3)
+
+   Comparison requests will retrieve evidence for both periods explicitly. Historical analysis will exclude material published after the selected “as of” date.
+
+6. **Numerical analysis and scenario calculations.** Calculations will operate on structured data through predefined Python functions.
+
+   | Function | Purpose |
+   |---|---|
+   | Retrieve a time series | Obtain observations for a selected indicator and period |
+   | Compare periods | Calculate absolute and percentage differences |
+   | Calculate averages | Compare monthly, quarterly, or annual values where appropriate |
+   | Evaluate a scenario | Recalculate results using explicit assumptions |
+   | Prepare chart data | Produce consistent datasets for visualization |
+
+   Pandas and NumPy will support data manipulation and calculations. Plotly will provide interactive charts.
+
+   A basic price comparison uses:
+
+   ```text
+   Percentage change = ((new value − old value) / old value) × 100
+   ```
+
+   An illustrative import-cost scenario uses:
+
+   ```text
+   Cost in EGP =
+   quantity in tonnes × price in USD per tonne × exchange rate in EGP per USD
+   ```
+
+   Scenario results will display their assumptions. They will not be presented as actual fiscal expenditure without the required procurement, contractual, timing, and policy information.
+
+   The application will validate function arguments and execute approved calculations. The language model will receive the resulting values for explanation rather than perform the underlying arithmetic.
+
+7. **Language model and report generation.** **Qwen3-8B** is the proposed initial generation model, with Ollama as a candidate local runtime. Final selection will depend on Arabic and English quality, evidence adherence, latency, and available hardware. [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B)
+
+   Each generation request will contain:
+
+   ```text
+   User question
+   + retrieved passages and source IDs
+   + validated calculation results
+   + explicit assumptions
+   + required report structure
+   ```
+
+   Reports will distinguish observed facts, calculated results, assumptions, interpretations, and information gaps.
+
+   The report structure will include:
+
+   - Executive summary.
+   - Recent developments and historical comparison.
+   - Numerical findings and charts.
+   - Potential implications for Egypt.
+   - Scenario results and assumptions.
+   - Risks, opportunities, and missing information.
+   - Analytical alternatives and references.
+
+   References will be constructed from stored source records. The model will use supplied source IDs rather than generate unverified URLs or page numbers.
+
+   The initial implementation will use a pretrained model without fine-tuning. Fine-tuning will be considered only if evaluation identifies a specific limitation that improvements to retrieval, data preparation, or prompting do not resolve.
+
+8. **Application architecture and interface.** The system will use a controlled workflow connecting retrieval, calculations, generation, and validation.
+
+   ```mermaid
+   flowchart TD
+       A[Reports and publications] --> B[Extraction and chunking]
+       B --> C[Embeddings and search index]
+       D[Numerical datasets] --> E[Cleaning and structured storage]
+       F[User question and selected period] --> G[Request handler]
+       G --> H[Evidence retrieval and reranking]
+       C --> H
+       G --> I[Validated calculation functions]
+       E --> I
+       H --> J[Report generation]
+       I --> J
+       J --> K[Validation]
+       K --> L[Editable report, charts, and references]
+   ```
+
+   Streamlit is the proposed prototype interface, with Plotly charts. [Streamlit documentation](https://docs.streamlit.io/develop/api-reference/charts/st.plotly_chart)
+
+   Report sections will have stable identifiers and separate stored content. Regeneration will update only the selected section. Version history will preserve previous text, manual edits, source snapshots, and scenario assumptions.
+
+9. **Evaluation and quality control.** An initial reference set of approximately 30–50 questions will cover bilingual retrieval, numerical comparisons, historical questions, scenarios, and unavailable information.
+
+   | Evaluation area | Assessment |
+   |---|---|
+   | Extraction | Accuracy of text, tables, numbers, and page references |
+   | Retrieval | Presence and ranking of relevant evidence |
+   | Calculations | Agreement with independently verified results |
+   | Citations | Whether cited passages support associated claims |
+   | Historical validity | Use of evidence available at the requested date |
+   | Language quality | Arabic and English clarity and terminology |
+   | Missing information | Appropriate handling of incomplete evidence |
+   | Editing | Preservation of unaffected content and manual changes |
+   | Performance | Response time, memory consumption, and inference cost |
+
+   Economic interpretations will require review by someone with relevant domain knowledge. User testing will compare completion time and output quality against a manual workflow.
+
+   Document content will be treated as evidence rather than executable instructions. Model tool requests will be limited to approved functions with validated inputs.
+
+10. **Deployment and maintenance.** The initial prototype will run locally with persistent document storage and a saved search index. Cloud deployment can follow once resource requirements have been measured.
+
+   | Layer | Proposed technology |
+   |---|---|
+   | Application logic | Python |
+   | Data processing | Pandas and NumPy |
+   | PDF extraction | pdfplumber, with separate OCR where required |
+   | Embeddings | BGE-M3 |
+   | Vector search | FAISS |
+   | Keyword retrieval | BM25 |
+   | Reranking | BGE reranker v2 M3 |
+   | Generation | Qwen3-8B |
+   | Model runtime | Ollama |
+   | Database | SQLite |
+   | Interface and charts | Streamlit and Plotly |
+   | Testing and version control | pytest and Git |
+
+   Hardware requirements will be determined through inference benchmarks. Quantization will be evaluated as a way to reduce model memory requirements.
+
+   Updates will preserve previous source versions, process new or changed material, and refresh affected index entries. Existing reports will retain their original evidence snapshots.
+
+11. **Optional product extensions.** Three extensions remain under consideration:
+
+   | Extension | Additional user benefit |
+   |---|---|
+   | Meeting preparation | Produce discussion points, anticipated questions, and evidence-linked answers |
+   | Delivery templates | Generate Word, presentation, and spreadsheet outputs using established templates |
+   | Decision follow-up | Record decisions, responsible owners, deadlines, and subsequent outcomes |
+
+   Selection will depend on user feedback and implementation capacity. These extensions will follow completion of the core analytical workflow.
+
+12. **Implementation sequence and pilot deliverable.** Development will proceed through data verification, ingestion, numerical functions, retrieval, report generation, interface development, and end-to-end evaluation.
+
+   The pilot deliverable will demonstrate one complete analyst task: selecting periods, comparing wheat prices, retrieving explanatory evidence, adjusting a scenario, and producing a sourced report that can be reviewed and edited.
