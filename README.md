@@ -40,7 +40,7 @@ There are two types of data:
 
 Reports provide context and explanations. Tables provide the numbers used in the analysis.
 
-**2. Searching the reports — RAG**
+**2. Searching the reports RAG**
 
 When the user asks a question, the system searches for relevant sections in the reports.
 
@@ -50,7 +50,7 @@ For example:
 
 An **embedding model** converts the question and document sections into numerical representations. These help the system search by meaning and retrieve relevant passages with their sources.
 
-**3. Calculations and analysis — Python tools**
+**3. Calculations and analysis Python tools**
 
 Predefined Python functions will handle tasks such as:
 
@@ -61,7 +61,7 @@ Predefined Python functions will handle tasks such as:
 
 The code performs the calculations, and the LLM uses the results in its explanation. The first version will use tested functions rather than generate new code for every question.
 
-**4. Writing the answer — LLM**
+**4. Writing the answer  LLM**
 
 The language model receives:
 
